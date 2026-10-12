@@ -33,6 +33,7 @@ const { InstallationVersion } = await import(
 
 const cli = yargs(hideBin(process.argv))
   .scriptName("opencode")
+  .exitProcess(false)
   .parserConfiguration({ "populate--": true })
   .wrap(100)
   .help("help", "show help")
@@ -73,6 +74,15 @@ try {
   console.error(error instanceof Error ? error.message : String(error));
   process.exitCode = 1;
 } finally {
-  // Match upstream CLI cleanup and preserve command failures as nonzero exits.
+  // Upstream global services keep Node alive after command cleanup.
+  // Drain both pipes before the terminal exit so JSON output is complete.
+  await Promise.all(
+    [process.stdout, process.stderr].map(
+      (stream) =>
+        new Promise<void>((resolve, reject) => {
+          stream.write("", (error) => (error ? reject(error) : resolve()));
+        }),
+    ),
+  );
   process.exit(process.exitCode ?? 0);
 }

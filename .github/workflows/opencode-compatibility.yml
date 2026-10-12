@@ -7,6 +7,7 @@ on:
       - 'dockerfiles/opencode/**'
       - 'dockerfiles/opencode-node/**'
       - 'tests/opencode-*'
+      - 'tests/Dockerfile.opencode-workspace'
       - 'registry.json'
       - '.github/workflows/*'
   pull_request:
@@ -14,6 +15,7 @@ on:
       - 'dockerfiles/opencode/**'
       - 'dockerfiles/opencode-node/**'
       - 'tests/opencode-*'
+      - 'tests/Dockerfile.opencode-workspace'
       - 'registry.json'
       - '.github/workflows/*'
 
@@ -70,11 +72,24 @@ jobs:
           OPENCODE_VERSION: ${{ steps.versions.outputs.opencode }}
         run: |
           docker run --rm --platform "linux/$ARCH" --user 10001 \
-            --read-only --tmpfs /tmp:rw,exec,mode=1777 \
+            --network none --read-only --tmpfs /tmp:rw,exec,mode=1777 \
             -v "$PWD/tests:/validation:ro" \
             -e "OPENCODE_EXPECTED_VERSION=$OPENCODE_VERSION" \
             --entrypoint sh "opencode-compatibility:$ARCH" \
             /validation/opencode-injection-smoke.sh
+      - name: Check the bundle in separate workspace images
+        if: matrix.arch == 's390x' || matrix.arch == 'ppc64le'
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          docker buildx build --platform "linux/$ARCH" --load \
+            -f tests/Dockerfile.opencode-workspace -t "opencode-workspace-minimal:$ARCH" .
+          sh tests/opencode-workspace-smoke.sh \
+            "opencode-compatibility:$ARCH" "opencode-workspace-minimal:$ARCH" "linux/$ARCH"
+          sh tests/opencode-workspace-smoke.sh \
+            "opencode-compatibility:$ARCH" \
+            quay.io/devspaces/udi-rhel9@sha256:54d0409c80ce6fc2026612b900af89f5bfe354f4d96e71b2caf531e95d5fe895 \
+            "linux/$ARCH"
       - name: Export the validated image
         env:
           ARCH: ${{ matrix.arch }}
